@@ -37,6 +37,7 @@ let pref = load("pref", 0);
 let current = null;
 let token = 0;
 const cache = new Map();
+let thumbs = load("thumbs", "1") === "1";
 
 const catOf = id => BASE_CATS.find(c => c.id === id);
 const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "";
@@ -66,6 +67,16 @@ function renderTabs() {
   nav.querySelector(".on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
 }
 
+/* 画像が無い・読めない記事は、配信元の頭文字の枠にする */
+function thumbOf(it) {
+  const blank = () => el("div", { className: "thumb", textContent: (it.s || "").slice(0, 1), ariaHidden: "true" });
+  if (!/^https:\/\//i.test(it.i || "")) return blank();
+  const img = el("img", { className: "thumb", alt: "", loading: "lazy", referrerPolicy: "no-referrer" });
+  img.onerror = () => img.replaceWith(blank());
+  img.src = it.i;
+  return img;
+}
+
 function itemRow(it, lead) {
   const a = el("a", { textContent: it.t, target: "_blank", rel: "noopener noreferrer" });
   const u = safeUrl(it.u);
@@ -74,6 +85,7 @@ function itemRow(it, lead) {
   body.append(el("div", { className: "meta", textContent: [it.s, when(it.d)].filter(Boolean).join("　") }));
   const row = el("div", { className: "item" });
   if (lead) row.append(lead);
+  if (thumbs) row.append(thumbOf(it));
   row.append(body);
   return row;
 }
@@ -110,7 +122,7 @@ async function show(force) {
     const star = el("button", { className: "star", textContent: saved.some(s => s.u === it.u) ? "★" : "☆", ariaLabel: "保存" });
     star.onclick = () => {
       const i = saved.findIndex(s => s.u === it.u);
-      if (i < 0) saved.unshift({ t: it.t, u: it.u, d: it.d, s: it.s }); else saved.splice(i, 1);
+      if (i < 0) saved.unshift({ t: it.t, u: it.u, d: it.d, s: it.s, i: it.i }); else saved.splice(i, 1);
       save("saved", saved);
       star.textContent = i < 0 ? "★" : "☆";
     };
@@ -206,6 +218,10 @@ function applySize(v) { document.documentElement.style.setProperty("--fs", v + "
 
 $("#sPref").append(el("option", { value: 0, textContent: "選んでいません" }), ...PREFS.map((p, i) => el("option", { value: i + 1, textContent: p })));
 $("#sPref").onchange = e => { pref = +e.target.value; save("pref", pref); show(); };
+$("#sTheme").value = load("theme", "auto");
+$("#sTheme").onchange = e => { save("theme", e.target.value); applyTheme(); };
+$("#sThumb").value = thumbs ? "1" : "0";
+$("#sThumb").onchange = e => { save("thumbs", e.target.value); thumbs = e.target.value === "1"; show(); };
 $("#sSize").value = load("size", "17"); applySize($("#sSize").value);
 $("#sSize").onchange = e => { save("size", e.target.value); applySize(e.target.value); };
 $("#cAll").onclick = () => { const all = order.every(o => o.show); order.forEach(o => o.show = !all); applyCats(); };

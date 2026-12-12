@@ -1,6 +1,7 @@
-"""ブラウザから直接読めない配信元の見出しを集めて site/data/*.json にする。"""
+"""配信元の見出しを集めて site/data/*.json にする。画像は保存せず、小さい版の場所だけを書く。"""
 import json
 import os
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -11,28 +12,50 @@ from email.utils import parsedate_to_datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "site", "data")
-SITE_URL = os.environ.get("SITE_URL", "")     # 失敗した分は公開中の前回分を引き継ぐ
+SITE_URL = os.environ.get("SITE_URL", "")     # 公開中の前回分(画像の場所の引き継ぎと、失敗時の代わり)
+IMAGE_BUDGET = 240                            # 記事の画像を調べる時間の上限(秒)。残りは次の回
 PREFS = ("北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 "
          "石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 "
          "岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県").split()
 
 
-def google(query):
-    return "https://news.google.com/rss/search?" + urllib.parse.urlencode({"q": query, "hl": "ja", "gl": "JP", "ceid": "JP:ja"})
+def google(query, days):
+    return "https://news.google.com/rss/search?" + urllib.parse.urlencode(
+        {"q": f"{query} when:{days}d", "hl": "ja", "gl": "JP", "ceid": "JP:ja"})
 
 
-def get(url):
+def bing(query):
+    return "https://www.bing.com/news/search?" + urllib.parse.urlencode(
+        {"q": query, "format": "rss", "setlang": "ja", "mkt": "ja-JP", "cc": "JP"})
+
+
+def get(url, limit=None):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; feed-reader)"})
     with urllib.request.urlopen(req, timeout=10) as r:
-        return r.read()
+        return r.read(limit)
+
+
+def small_image(url):
+    """配信元ごとの小さい版にする。https でないものは使わない。"""
+    if url.startswith("http://www.bing.com/"):
+        url = "https://" + url[7:]
+    if not url.startswith("https://"):
+        return ""
+    if url.startswith("https://www.bing.com/th?"):
+        return url + "&w=160&h=160&c=14"
+    if url.startswith("https://imgu.web.nhk/"):
+        return re.sub(r"_l\.jpg$", "_s.jpg", url)
+    if "itmedia.co.jp/" in url and "/ogp/" in url:
+        return re.sub(r"/2048$", "/300", url)
+    return url
 
 
 def local(tag):
-    return tag.rsplit("}", 1)[-1]
+    return tag.rsplit("}", 1)[-1].lower()
 
 
 def parse(data, default_source):
-    items, seen = [], set()
+    items = []
     for node in ET.fromstring(data).iter():
         if local(node.tag) not in ("item", "entry"):
             continue
@@ -44,10 +67,11 @@ def parse(data, default_source):
         source = v.get("source") or default_source
         if title.endswith(" - " + source):
             title = title[: -len(source) - 3]
-        if not title or not link.startswith(("http://", "https://")) or title in seen:
+        if "bing.com/news/apiclick" in link:            # 中継をやめて元記事の場所にする
+            link = urllib.parse.parse_qs(urllib.parse.urlsplit(link).query).get("url", [link])[0]
+        if not title or not link.startswith(("http://", "https://")):
             continue
-        seen.add(title)
-        raw = v.get("pubDate") or v.get("date") or v.get("updated") or ""
+        raw = v.get("pubdate") or v.get("date") or v.get("updated") or ""
         try:
             when = parsedate_to_datetime(raw)
         except (ValueError, TypeError):
@@ -57,21 +81,26 @@ def parse(data, default_source):
                 when = None
         if when and not when.tzinfo:
             when = when.replace(tzinfo=timezone.utc)
-        items.append({"t": title, "u": link, "s": source, "d": when.astimezone(timezone.utc).isoformat() if when else ""})
-    items.sort(key=lambda x: x["d"], reverse=True)
-    return items[:80]
+        item = {"t": title, "u": link, "s": source, "d": when.astimezone(timezone.utc).isoformat() if when else ""}
+        if v.get("image"):
+            item["i"] = small_image(v["image"])
+        items.append(item)
+    return items
 
 
-def main():
-    os.makedirs(OUT, exist_ok=True)
-    feeds = [("it", "https://rss.itmedia.co.jp/rss/2.0/itmedia_all.xml", "ITmedia"),
-             ("ai", google("生成AI OR 人工知能 OR ChatGPT when:3d"), "Googleニュース")]
-    feeds += [(f"area{i}", google(f"{p} when:7d"), "Googleニュース") for i, p in enumerate(PREFS, 1)]
-    nhk = "https://news.web.nhk/n-data/conf/na/rss/cat{}.xml"
-    feeds += [(k, nhk.format(n), "NHK") for k, n in
-              (("main", 0), ("society", 1), ("life", 2), ("science", 3), ("politics", 4), ("economy", 5), ("world", 6))]
-    def one(feed):
-        name, url, source = feed
+def previous(name):
+    try:
+        data = json.loads(get(SITE_URL.rstrip("/") + f"/data/{name}.json"))
+        return data if data.get("items") else None
+    except Exception:
+        return None
+
+
+def collect(feed):
+    """1分野分。配信元のどれかが取れれば成功。"""
+    name, sources = feed
+    items, seen = [], set()
+    for url, source in sources:
         began = time.monotonic()
         try:
             try:
@@ -79,28 +108,83 @@ def main():
             except Exception:
                 time.sleep(2)
                 data = get(url)
-            items = parse(data, source)
-            if not items:
-                raise ValueError("0件")
-            body = json.dumps({"updated": datetime.now(timezone.utc).isoformat(), "items": items}, ensure_ascii=False).encode("utf-8")
-            state = "ok"
+            found = parse(data, source)
         except Exception as e:
-            print(f"{name}: 失敗 {type(e).__name__} {time.monotonic() - began:.0f}秒", flush=True)
-            try:
-                body = get(SITE_URL.rstrip("/") + f"/data/{name}.json")
-                json.loads(body)
-                state = "kept"
-            except Exception:
-                return "failed"
-        with open(os.path.join(OUT, name + ".json"), "wb") as f:
-            f.write(body)
-        return state
+            print(f"{name} {source}: 失敗 {type(e).__name__} {time.monotonic() - began:.0f}秒", flush=True)
+            continue
+        for it in found:
+            if it["t"] not in seen:
+                seen.add(it["t"])
+                items.append(it)
+    items.sort(key=lambda x: x["d"], reverse=True)
+    return name, items[:80]
+
+
+def add_images(results):
+    """画像が配信の中に無いNHKとITmediaは、記事の og:image を調べる。前回調べた分は引き継ぐ。"""
+    targets = {}
+    for name, items in results.items():
+        wanted = [it for it in items if it["s"] in ("NHK", "ITmedia")]
+        if not wanted:
+            continue
+        old = previous(name)
+        known = {o["u"]: o["i"] for o in old["items"] if o.get("i")} if old else {}
+        for it in wanted:
+            if it["u"] in known:
+                it["i"] = known[it["u"]]
+            else:
+                targets.setdefault(it["u"], []).append(it)
+    deadline = time.monotonic() + IMAGE_BUDGET
+
+    def one(url):
+        if time.monotonic() > deadline:
+            return
+        try:
+            html = get(url, 200_000).decode("utf-8", "ignore")
+            m = re.search(r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"', html)
+        except Exception:
+            return
+        if m:
+            image = small_image(m.group(1).replace("&amp;", "&"))
+            for it in targets[url]:
+                it["i"] = image
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(one, list(targets)))
+    print(f"画像を調べた記事 {len(targets)}", flush=True)
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    nhk = "https://news.web.nhk/n-data/conf/na/rss/cat{}.xml"
+    feeds = [(k, [(nhk.format(n), "NHK")]) for k, n in
+             (("main", 0), ("society", 1), ("life", 2), ("science", 3), ("politics", 4), ("economy", 5), ("world", 6))]
+    feeds.append(("it", [("https://rss.itmedia.co.jp/rss/2.0/itmedia_all.xml", "ITmedia")]))
+    feeds.append(("ai", [("https://rss.itmedia.co.jp/rss/2.0/aiplus.xml", "ITmedia"),
+                         (bing("生成AI"), "Bingニュース"), (bing("人工知能"), "Bingニュース"), (bing("ChatGPT"), "Bingニュース"),
+                         (google("生成AI OR 人工知能 OR ChatGPT", 3), "Googleニュース")]))
+    feeds += [(f"area{i}", [(bing(p), "Bingニュース"), (google(p, 7), "Googleニュース")]) for i, p in enumerate(PREFS, 1)]
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        states = list(pool.map(one, feeds))
-    ok, kept, failed = (states.count(s) for s in ("ok", "kept", "failed"))
+        results = dict(pool.map(collect, feeds))
+    add_images(results)
 
-    print(f"取得{ok} 前回分{kept} なし{failed}")
+    ok = kept = failed = 0
+    now = datetime.now(timezone.utc).isoformat()
+    for name, items in results.items():
+        if items:
+            body = {"updated": now, "items": items}
+            ok += 1
+        else:
+            body = previous(name)
+            if not body:
+                failed += 1
+                continue
+            kept += 1
+        with open(os.path.join(OUT, name + ".json"), "w", encoding="utf-8") as f:
+            json.dump(body, f, ensure_ascii=False)
+    with_image = sum(1 for items in results.values() for it in items if it.get("i"))
+    print(f"取得{ok} 前回分{kept} なし{failed} 画像あり{with_image}/{sum(map(len, results.values()))}")
     if ok == 0:
         raise SystemExit("すべて失敗")
 
