@@ -131,7 +131,10 @@ def merge(new, old):
     images = {o["u"]: o["i"] for o in old["items"] if o.get("i")} if old else {}
     limit = (datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)).isoformat()
     out, titles, links = [], set(), set()
-    for it in new + [o for o in (old["items"] if old else []) if o.get("d", "") >= limit]:
+    past = [o for o in (old["items"] if old else []) if o.get("d")]
+    for it in new + past:
+        if it.get("d") and it["d"] < limit:          # 検索の結果には何か月も前の記事が混じる
+            continue
         if it["t"] in titles or it["u"] in links:
             continue
         titles.add(it["t"])
