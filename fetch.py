@@ -161,8 +161,7 @@ def main():
              (("main", 0), ("society", 1), ("life", 2), ("science", 3), ("politics", 4), ("economy", 5), ("world", 6))]
     feeds.append(("it", [("https://rss.itmedia.co.jp/rss/2.0/itmedia_all.xml", "ITmedia")]))
     feeds.append(("ai", [("https://rss.itmedia.co.jp/rss/2.0/aiplus.xml", "ITmedia"),
-                         (bing("生成AI"), "Bingニュース"), (bing("人工知能"), "Bingニュース"), (bing("ChatGPT"), "Bingニュース"),
-                         (google("生成AI OR 人工知能 OR ChatGPT", 3), "Googleニュース")]))
+                         (bing("生成AI"), "Bingニュース"), (bing("人工知能"), "Bingニュース"), (bing("ChatGPT"), "Bingニュース")]))
     feeds += [(f"area{i}", [(bing(p), "Bingニュース"), (google(p, 7), "Googleニュース")]) for i, p in enumerate(PREFS, 1)]
 
     with ThreadPoolExecutor(max_workers=6) as pool:
