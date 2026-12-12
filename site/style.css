@@ -26,6 +26,7 @@ main{padding:0 10px 30px;min-height:75vh;touch-action:pan-y pinch-zoom}
 .card{background:var(--panel);border-radius:10px;padding:10px 12px;margin:10px 0;line-height:1.6}
 .card a{color:var(--link)}
 .wide{display:block;width:100%;margin:8px 0}
+.wide:disabled{opacity:.7}
 input[type=checkbox]{appearance:none;-webkit-appearance:none;width:22px;height:22px;flex:none;margin:0;border:1.5px solid #fff;border-radius:4px;background:var(--btn);box-shadow:0 0 0 1px var(--btn);display:grid;place-content:center}
 input[type=checkbox]:checked::after{content:"";width:6px;height:12px;border:solid #fff;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
 .pick{list-style:none;margin:0;padding:0}

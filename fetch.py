@@ -7,13 +7,14 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "site", "data")
 SITE_URL = os.environ.get("SITE_URL", "")     # 公開中の前回分(画像の場所の引き継ぎと、失敗時の代わり)
 IMAGE_BUDGET = 240                            # 記事の画像を調べる時間の上限(秒)。残りは次の回
+KEEP_DAYS, KEEP_ITEMS = 7, 300                # 前回までの見出しもためて出す(1分野の上限)
 PREFS = ("北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 "
          "石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 "
          "岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県").split()
@@ -22,6 +23,11 @@ PREFS = ("北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 
 def google(query, days):
     return "https://news.google.com/rss/search?" + urllib.parse.urlencode(
         {"q": f"{query} when:{days}d", "hl": "ja", "gl": "JP", "ceid": "JP:ja"})
+
+
+def google_top(topic=""):
+    path = f"/headlines/section/topic/{topic}" if topic else ""
+    return f"https://news.google.com/rss{path}?hl=ja&gl=JP&ceid=JP:ja"
 
 
 def bing(query):
@@ -116,23 +122,33 @@ def collect(feed):
             if it["t"] not in seen:
                 seen.add(it["t"])
                 items.append(it)
-    items.sort(key=lambda x: x["d"], reverse=True)
-    return name, items[:80]
+    old = previous(name)
+    return name, merge(items, old), old
+
+
+def merge(new, old):
+    """今回の分に前回までの分を足す。調べ済みの画像は引き継ぎ、古すぎる分は落とす。"""
+    images = {o["u"]: o["i"] for o in old["items"] if o.get("i")} if old else {}
+    limit = (datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)).isoformat()
+    out, titles, links = [], set(), set()
+    for it in new + [o for o in (old["items"] if old else []) if o.get("d", "") >= limit]:
+        if it["t"] in titles or it["u"] in links:
+            continue
+        titles.add(it["t"])
+        links.add(it["u"])
+        if not it.get("i") and it["u"] in images:
+            it["i"] = images[it["u"]]
+        out.append(it)
+    out.sort(key=lambda x: x["d"], reverse=True)
+    return out[:KEEP_ITEMS] if new else []
 
 
 def add_images(results):
     """画像が配信の中に無いNHKとITmediaは、記事の og:image を調べる。前回調べた分は引き継ぐ。"""
     targets = {}
-    for name, items in results.items():
-        wanted = [it for it in items if it["s"] in ("NHK", "ITmedia")]
-        if not wanted:
-            continue
-        old = previous(name)
-        known = {o["u"]: o["i"] for o in old["items"] if o.get("i")} if old else {}
-        for it in wanted:
-            if it["u"] in known:
-                it["i"] = known[it["u"]]
-            else:
+    for items in results.values():
+        for it in items:
+            if it["s"] in ("NHK", "ITmedia") and not it.get("i"):
                 targets.setdefault(it["u"], []).append(it)
     deadline = time.monotonic() + IMAGE_BUDGET
 
@@ -164,8 +180,24 @@ def main():
                          (bing("生成AI"), "Bingニュース"), (bing("人工知能"), "Bingニュース"), (bing("ChatGPT"), "Bingニュース")]))
     feeds += [(f"area{i}", [(bing(p), "Bingニュース"), (google(p, 7), "Googleニュース")]) for i, p in enumerate(PREFS, 1)]
 
+    more = {                                     # 件数を増やすための追加の配信元
+        "main": [(google_top(), "Googleニュース"), ("https://news.yahoo.co.jp/rss/topics/top-picks.xml", "Yahoo!ニュース"),
+                 (bing("速報"), "Bingニュース")],
+        "society": [(google_top("NATION"), "Googleニュース"), (bing("事件 事故"), "Bingニュース")],
+        "politics": [(google("政治 OR 国会 OR 政府", 3), "Googleニュース"), (bing("政治"), "Bingニュース")],
+        "economy": [(google_top("BUSINESS"), "Googleニュース"), (bing("経済"), "Bingニュース")],
+        "world": [(google_top("WORLD"), "Googleニュース"), (bing("国際"), "Bingニュース")],
+        "it": [(google_top("TECHNOLOGY"), "Googleニュース"), (bing("IT テクノロジー"), "Bingニュース")],
+        "science": [(google_top("SCIENCE"), "Googleニュース"), (bing("科学 研究"), "Bingニュース")],
+        "life": [(google_top("HEALTH"), "Googleニュース"), (bing("暮らし 生活"), "Bingニュース")],
+        "ai": [(google("生成AI OR 人工知能", 3), "Googleニュース")],
+    }
+    feeds = [(name, sources + more.get(name, [])) for name, sources in feeds]
+
     with ThreadPoolExecutor(max_workers=6) as pool:
-        results = dict(pool.map(collect, feeds))
+        collected = list(pool.map(collect, feeds))
+    results = {name: items for name, items, _ in collected}
+    olds = {name: old for name, _, old in collected}
     add_images(results)
 
     ok = kept = failed = 0
@@ -175,7 +207,7 @@ def main():
             body = {"updated": now, "items": items}
             ok += 1
         else:
-            body = previous(name)
+            body = olds[name]
             if not body:
                 failed += 1
                 continue

@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ロジック - 分野ニュース v1.2</title><link rel="stylesheet" href="style.css?v=1.2"><script src="theme.js?v=1.2"></script></head>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ロジック - 分野ニュース v1.3</title><link rel="stylesheet" href="style.css?v=1.3"><script src="theme.js?v=1.3"></script></head>
 <body><div class="doc">
 <p><a href="./">← ニュースへ戻る</a></p>
-<h1>分野ニュース v1.2　ロジック説明書</h1>
+<h1>分野ニュース v1.3　ロジック説明書</h1>
 <h2>構成</h2>
 <p>静的なページ(index.html / app.js / style.css)をGitHub Pagesに置く。サーバーの処理は持たない。</p>
 <h2>見出しの取り方</h2>
-<p>NHK(news.web.nhk のRSS。主要=cat0、社会=cat1、暮らし=cat2、科学・文化=cat3、政治=cat4、経済=cat5、国際=cat6)、IT(ITmedia)、地域(BingニュースとGoogleニュースの都道府県名検索)、AI(ITmediaのAI専門の配信と、Bingニュースの生成AI・人工知能・ChatGPTの検索)は、ブラウザから直接読めないため、GitHub Actionsが fetch.py を30分ごとに実行して data/*.json を作る。置くのは見出し・配信元・日時・元記事へのリンクだけで、1分野は新しい順に80件まで。取得に失敗した分は1回やり直し、だめなら公開中の前回のファイルを引き継ぐ。旧来の www3.nhk.or.jp のRSSは更新が止まっているので使わない。</p>
+<p>NHK(news.web.nhk のRSS。主要=cat0、社会=cat1、暮らし=cat2、科学・文化=cat3、政治=cat4、経済=cat5、国際=cat6)、IT(ITmedia)、地域(BingニュースとGoogleニュースの都道府県名検索)、AI(ITmediaのAI専門の配信と、Bingニュースの生成AI・人工知能・ChatGPTの検索)は、ブラウザから直接読めないため、GitHub Actionsが fetch.py を30分ごとに実行して data/*.json を作る。置くのは見出し・配信元・日時・元記事へのリンクだけで、各分野にはGoogleニュースの見出し一覧や検索、Bingニュース、Yahoo!ニュースも足している。公開中の前回分と合わせ、題名と場所が同じものを除いて、7日以内・新しい順に300件まで残す。画面は30件ずつ描き、下の端が600px以内に近づくと次を足す。取得に失敗した分は1回やり直し、だめなら公開中の前回のファイルを引き継ぐ。旧来の www3.nhk.or.jp のRSSは更新が止まっているので使わない。</p>
 <p>天気は気象庁の予報データをブラウザが直接読む。北海道は石狩・空知・後志、鹿児島は奄美を除く本土、沖縄は本島の予報区を使う。</p>
 <h2>記事の画像</h2>
 <p>画像そのものは保存せず、配信元にある小さい版の場所だけを書き出し、携帯が直接読む(参照元は送らない)。Bingは配信内の画像、NHKとITmediaは記事の og:image を使う。一度調べた記事は前回の公開分から引き継ぎ、1回の調査は240秒まで。Googleニュースには記事の画像が無い。</p>
@@ -21,6 +21,7 @@
 <h2>安全面</h2>
 <p>取り込んだ文字は文字としてだけ表示し、リンクは http / https に限る。検索サービスに載らないよう noindex を付ける。</p>
 <h2>更新履歴</h2>
+<p>v1.3　見出しの蓄積(7日・300件)、続きの自動表示、配信元の追加。</p>
 <p>v1.2　スワイプでのタブ移動。</p>
 <p>v1.1　画像の場所の収集、ライトモード、Bingニュースの追加。</p>
 <p>v1.0　最初の版。</p>

@@ -92,6 +92,8 @@ function itemRow(it, lead) {
 
 async function show(force) {
   const my = ++token, main = $("#main");
+  watcher?.disconnect();
+  watcher = null;
   if (current === "saved") return showSaved();
   const cat = catOf(current);
   if (cat.area && !pref) {
@@ -118,7 +120,7 @@ async function show(force) {
   }
   if (my !== token) return;
   const head = el("p", { className: "meta", textContent: data.updated ? "見出しの収集：" + when(data.updated) : "取得：" + when(data.at) });
-  const rows = data.items.map(it => {
+  const makeRow = it => {
     const star = el("button", { className: "star", textContent: saved.some(s => s.u === it.u) ? "★" : "☆", ariaLabel: "保存" });
     star.onclick = () => {
       const i = saved.findIndex(s => s.u === it.u);
@@ -129,10 +131,31 @@ async function show(force) {
     const row = itemRow(it);
     row.append(star);
     return row;
-  });
-  main.replaceChildren(head, ...rows);
-  if (!rows.length) main.append(el("p", { textContent: "記事がありません。" }));
+  };
+  main.replaceChildren(head);
+  if (!data.items.length) main.append(el("p", { textContent: "記事がありません。" }));
+  else appendMore(main, data.items, makeRow);
   if (cat.area) weather(my, pref);
+}
+
+/* 下の端が近づくたびに次の30件を足す */
+const PAGE = 30;
+let watcher = null;
+function appendMore(main, items, makeRow) {
+  let n = 0;
+  const foot = el("button", { className: "wide" });
+  const add = () => {
+    foot.before(...items.slice(n, n + PAGE).map(makeRow));
+    n = Math.min(n + PAGE, items.length);
+    foot.textContent = n < items.length ? "続きを表示（残り" + (items.length - n) + "件）" : "ここまでです（" + items.length + "件）";
+    foot.disabled = n >= items.length;
+    if (foot.disabled) watcher?.disconnect();
+    else if (watcher) { watcher.unobserve(foot); watcher.observe(foot); }   // まだ画面内なら続けて足す
+  };
+  main.append(foot);
+  foot.onclick = add;
+  watcher = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && foot.isConnected) add(); }, { rootMargin: "600px" });
+  add();
 }
 
 async function weather(my, n) {
