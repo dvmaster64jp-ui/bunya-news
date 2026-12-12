@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ロジック - 分野ニュース v1.1</title><link rel="stylesheet" href="style.css?v=1.1"><script src="theme.js?v=1.1"></script></head>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ロジック - 分野ニュース v1.2</title><link rel="stylesheet" href="style.css?v=1.2"><script src="theme.js?v=1.2"></script></head>
 <body><div class="doc">
 <p><a href="./">← ニュースへ戻る</a></p>
-<h1>分野ニュース v1.1　ロジック説明書</h1>
+<h1>分野ニュース v1.2　ロジック説明書</h1>
 <h2>構成</h2>
 <p>静的なページ(index.html / app.js / style.css)をGitHub Pagesに置く。サーバーの処理は持たない。</p>
 <h2>見出しの取り方</h2>
@@ -10,6 +10,8 @@
 <p>天気は気象庁の予報データをブラウザが直接読む。北海道は石狩・空知・後志、鹿児島は奄美を除く本土、沖縄は本島の予報区を使う。</p>
 <h2>記事の画像</h2>
 <p>画像そのものは保存せず、配信元にある小さい版の場所だけを書き出し、携帯が直接読む(参照元は送らない)。Bingは配信内の画像、NHKとITmediaは記事の og:image を使う。一度調べた記事は前回の公開分から引き継ぎ、1回の調査は240秒まで。Googleニュースには記事の画像が無い。</p>
+<h2>スワイプ</h2>
+<p>記事の部分(main)の指1本の動きが、0.8秒以内・横60px超・横が縦の2倍超なら隣のタブへ。表示中の分野と「★保存」が対象で、端では止まる。mainは touch-action:pan-y にして、横の動きをブラウザに取られないようにする。</p>
 <h2>画面の色</h2>
 <p>theme.js が表示前に data-theme を light か dark に決める。「端末に合わせる」は端末の配色の変更にも追従する。</p>
 <h2>定期実行の停止対策</h2>
@@ -19,6 +21,7 @@
 <h2>安全面</h2>
 <p>取り込んだ文字は文字としてだけ表示し、リンクは http / https に限る。検索サービスに載らないよう noindex を付ける。</p>
 <h2>更新履歴</h2>
+<p>v1.2　スワイプでのタブ移動。</p>
 <p>v1.1　画像の場所の収集、ライトモード、Bingニュースの追加。</p>
 <p>v1.0　最初の版。</p>
 </div></body></html>

@@ -245,6 +245,30 @@ $("#bManual").onclick = () => $("#dManual").showModal();
 $("#bReload").onclick = () => show(true);
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
 
+/* 記事の部分を左右に払うと隣のタブへ。端では止まる(分野の帯は帯自体が横に動く) */
+function stepTab(d) {
+  const ids = [...order.filter(o => o.show).map(o => o.id), "saved"];
+  const next = ids[ids.indexOf(current) + d];
+  if (!next) return;
+  current = next;
+  renderTabs();
+  show();
+  window.scrollTo(0, 0);
+}
+let touch = null;
+$("#main").addEventListener("touchstart", e => {
+  touch = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now() } : null;
+}, { passive: true });
+$("#main").addEventListener("touchmove", e => { if (e.touches.length !== 1) touch = null; }, { passive: true });
+$("#main").addEventListener("touchcancel", () => { touch = null; }, { passive: true });
+$("#main").addEventListener("touchend", e => {
+  if (!touch) return;
+  const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
+  const quick = Date.now() - touch.at < 800;
+  touch = null;
+  if (quick && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) stepTab(dx < 0 ? 1 : -1);
+}, { passive: true });
+
 current = order.find(o => o.show)?.id || "saved";
 renderTabs();
 show();

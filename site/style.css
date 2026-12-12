@@ -15,7 +15,7 @@ button:active{background:var(--accent)}
 nav{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:56px;z-index:2}
 nav button{flex:none}
 nav button.on{background:var(--accent);font-weight:bold}
-main{padding:0 10px 30px}
+main{padding:0 10px 30px;min-height:75vh;touch-action:pan-y pinch-zoom}
 .meta{color:var(--sub);font-size:.8rem}
 .item{display:flex;gap:8px;align-items:flex-start;border-bottom:1px solid var(--line);padding:12px 0}
 .item .body{flex:1;min-width:0}
