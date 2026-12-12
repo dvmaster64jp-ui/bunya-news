@@ -5,6 +5,7 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
@@ -22,7 +23,7 @@ def google(query):
 
 def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; feed-reader)"})
-    with urllib.request.urlopen(req, timeout=20) as r:
+    with urllib.request.urlopen(req, timeout=10) as r:
         return r.read()
 
 
@@ -69,32 +70,36 @@ def main():
     nhk = "https://news.web.nhk/n-data/conf/na/rss/cat{}.xml"
     feeds += [(k, nhk.format(n), "NHK") for k, n in
               (("main", 0), ("society", 1), ("life", 2), ("science", 3), ("politics", 4), ("economy", 5), ("world", 6))]
-    ok = kept = failed = 0
-    for name, url, source in feeds:
-        path = os.path.join(OUT, name + ".json")
+    def one(feed):
+        name, url, source = feed
+        began = time.monotonic()
         try:
             try:
                 data = get(url)
             except Exception:
-                time.sleep(3)
+                time.sleep(2)
                 data = get(url)
             items = parse(data, source)
             if not items:
                 raise ValueError("0件")
             body = json.dumps({"updated": datetime.now(timezone.utc).isoformat(), "items": items}, ensure_ascii=False).encode("utf-8")
-            ok += 1
+            state = "ok"
         except Exception as e:
-            print(f"{name}: 失敗 {type(e).__name__}")
+            print(f"{name}: 失敗 {type(e).__name__} {time.monotonic() - began:.0f}秒", flush=True)
             try:
                 body = get(SITE_URL.rstrip("/") + f"/data/{name}.json")
                 json.loads(body)
-                kept += 1
+                state = "kept"
             except Exception:
-                failed += 1
-                continue
-        with open(path, "wb") as f:
+                return "failed"
+        with open(os.path.join(OUT, name + ".json"), "wb") as f:
             f.write(body)
-        time.sleep(0.5)
+        return state
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        states = list(pool.map(one, feeds))
+    ok, kept, failed = (states.count(s) for s in ("ok", "kept", "failed"))
+
     print(f"取得{ok} 前回分{kept} なし{failed}")
     if ok == 0:
         raise SystemExit("すべて失敗")
