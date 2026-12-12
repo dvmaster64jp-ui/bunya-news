@@ -1,0 +1,234 @@
+"use strict";
+const BASE_CATS = [
+  { id: "main", name: "主要", data: "main" },
+  { id: "society", name: "社会", data: "society" },
+  { id: "politics", name: "政治", data: "politics" },
+  { id: "economy", name: "経済", data: "economy" },
+  { id: "world", name: "国際", data: "world" },
+  { id: "it", name: "IT", data: "it" },
+  { id: "ai", name: "AI", data: "ai" },
+  { id: "science", name: "科学・文化", data: "science" },
+  { id: "area", name: "地域", area: true },
+  { id: "life", name: "暮らし", data: "life" },
+];
+const PREFS = "北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県".split(" ");
+/* 気象庁の予報区コード(県ごとに分かれている所は代表の区) */
+const jmaCode = n => ({ 1: "016000", 46: "460100", 47: "471000" }[n] || String(n).padStart(2, "0") + "0000");
+
+const $ = s => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem("bn." + k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem("bn." + k, JSON.stringify(v)); } catch { log("保存できない"); } };
+
+/* 記録には分野と件数・失敗の種類だけを残す(見出しやURLは残さない) */
+function log(msg) {
+  try {
+    const a = JSON.parse(localStorage.getItem("bn.log") || "[]");
+    a.push(new Date().toLocaleString("ja-JP") + " " + msg);
+    localStorage.setItem("bn.log", JSON.stringify(a.slice(-200)));
+  } catch { /* 記録できなくても動作は続ける */ }
+}
+
+let order = load("order", BASE_CATS.map(c => ({ id: c.id, show: true, name: c.name })));
+for (const c of BASE_CATS) if (!order.some(o => o.id === c.id)) order.push({ id: c.id, show: true, name: c.name });
+order = order.filter(o => BASE_CATS.some(c => c.id === o.id));
+let saved = load("saved", []);
+let pref = load("pref", 0);
+let current = null;
+let token = 0;
+const cache = new Map();
+
+const catOf = id => BASE_CATS.find(c => c.id === id);
+const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "";
+const when = s => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+
+async function fetchText(url) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, cache: "no-cache" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.text();
+  } finally { clearTimeout(t); }
+}
+
+async function getItems(cat) {
+  const name = cat.area ? "area" + pref : cat.data;
+  return JSON.parse(await fetchText("data/" + name + ".json"));
+}
+
+function renderTabs() {
+  const shown = order.filter(o => o.show);
+  if (current !== "saved" && !shown.some(o => o.id === current)) current = shown[0]?.id || "saved";
+  const nav = $("#tabs");
+  nav.replaceChildren(...[...shown, { id: "saved", name: "★保存" }].map(o =>
+    el("button", { textContent: o.name, className: o.id === current ? "on" : "", onclick: () => { current = o.id; renderTabs(); show(); window.scrollTo(0, 0); } })));
+  nav.querySelector(".on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+}
+
+function itemRow(it, lead) {
+  const a = el("a", { textContent: it.t, target: "_blank", rel: "noopener noreferrer" });
+  const u = safeUrl(it.u);
+  if (u) a.href = u;
+  const body = el("div", { className: "body" }, a);
+  body.append(el("div", { className: "meta", textContent: [it.s, when(it.d)].filter(Boolean).join("　") }));
+  const row = el("div", { className: "item" });
+  if (lead) row.append(lead);
+  row.append(body);
+  return row;
+}
+
+async function show(force) {
+  const my = ++token, main = $("#main");
+  if (current === "saved") return showSaved();
+  const cat = catOf(current);
+  if (cat.area && !pref) {
+    main.replaceChildren(el("div", { className: "card", textContent: "地域を選ぶと、その都道府県の天気とニュースが出ます。" }),
+      el("button", { className: "wide", textContent: "地域を選ぶ", onclick: openSettings }));
+    return;
+  }
+  const key = cat.id + (cat.area ? pref : "");
+  let data = cache.get(key);
+  if (!data || force || Date.now() - data.at > 5 * 60000) {
+    main.replaceChildren(el("p", { className: "meta", textContent: "読み込み中…" }));
+    try {
+      data = await getItems(cat);
+      data.at = Date.now();
+      cache.set(key, data);
+      log(cat.id + " " + data.items.length + "件");
+    } catch (e) {
+      log(cat.id + " 失敗 " + (e.name === "AbortError" ? "時間切れ" : e.message));
+      if (my !== token) return;
+      main.replaceChildren(el("div", { className: "card", textContent: "読み込めませんでした。通信を確認して、もう一度お試しください。" }),
+        el("button", { className: "wide", textContent: "もう一度", onclick: () => show(true) }));
+      return;
+    }
+  }
+  if (my !== token) return;
+  const head = el("p", { className: "meta", textContent: data.updated ? "見出しの収集：" + when(data.updated) : "取得：" + when(data.at) });
+  const rows = data.items.map(it => {
+    const star = el("button", { className: "star", textContent: saved.some(s => s.u === it.u) ? "★" : "☆", ariaLabel: "保存" });
+    star.onclick = () => {
+      const i = saved.findIndex(s => s.u === it.u);
+      if (i < 0) saved.unshift({ t: it.t, u: it.u, d: it.d, s: it.s }); else saved.splice(i, 1);
+      save("saved", saved);
+      star.textContent = i < 0 ? "★" : "☆";
+    };
+    const row = itemRow(it);
+    row.append(star);
+    return row;
+  });
+  main.replaceChildren(head, ...rows);
+  if (!rows.length) main.append(el("p", { textContent: "記事がありません。" }));
+  if (cat.area) weather(my, pref);
+}
+
+async function weather(my, n) {
+  const box = el("div", { className: "card", textContent: "天気を読み込み中…" });
+  $("#main").prepend(box);
+  try {
+    const j = JSON.parse(await fetchText("https://www.jma.go.jp/bosai/forecast/data/forecast/" + jmaCode(n) + ".json"));
+    if (my !== token) return;
+    const s = j[0].timeSeries[0];
+    const lines = [el("b", { textContent: PREFS[n - 1] + "の天気（気象庁）" })];
+    for (const a of s.areas) {
+      lines.push(el("div", { textContent: a.area.name + "　" + s.timeDefines.slice(0, 2).map((d, i) =>
+        new Date(d).getDate() + "日 " + (a.weathers?.[i] || "").replace(/　+/g, " ")).join(" ／ ") }));
+    }
+    lines.push(el("a", { textContent: "警報・注意報を気象庁で見る", target: "_blank", rel: "noopener noreferrer",
+      href: "https://www.jma.go.jp/bosai/warning/#area_type=offices&area_code=" + jmaCode(n) }));
+    box.replaceChildren(...lines);
+  } catch (e) {
+    log("天気 失敗 " + e.name);
+    box.textContent = "天気を読み込めませんでした。";
+  }
+}
+
+/* ---------- 保存した記事 ---------- */
+const picked = new Set();
+function showSaved() {
+  const main = $("#main");
+  for (const u of picked) if (!saved.some(s => s.u === u)) picked.delete(u);
+  const commit = () => { save("saved", saved); showSaved(); };
+  const move = d => {
+    const idx = saved.map((s, i) => picked.has(s.u) ? i : -1).filter(i => i >= 0);
+    if (d > 0) idx.reverse();
+    for (const i of idx) {
+      const j = i + d;
+      if (j >= 0 && j < saved.length && !picked.has(saved[j].u)) [saved[i], saved[j]] = [saved[j], saved[i]];
+    }
+    commit();
+  };
+  const bar = el("div", { className: "row" },
+    el("button", { textContent: "全選択", onclick: () => { const all = picked.size === saved.length; picked.clear(); if (!all) saved.forEach(s => picked.add(s.u)); showSaved(); } }),
+    el("button", { textContent: "↑ 上へ", onclick: () => move(-1) }),
+    el("button", { textContent: "↓ 下へ", onclick: () => move(1) }),
+    el("button", { textContent: "名前の変更", onclick: () => {
+      const s = saved.filter(x => picked.has(x.u));
+      if (s.length !== 1) return alert("名前を変える記事を1件だけ選んでください。");
+      const n = prompt("新しい名前", s[0].t)?.trim();
+      if (n) { s[0].t = n; commit(); }
+    } }),
+    el("button", { textContent: "削除", onclick: () => {
+      if (!picked.size) return alert("削除する記事を選んでください。");
+      if (!confirm(picked.size + "件を保存から削除しますか？")) return;
+      saved = saved.filter(s => !picked.has(s.u));
+      picked.clear(); commit();
+    } }));
+  const rows = saved.map(it => {
+    const c = el("input", { type: "checkbox", checked: picked.has(it.u) });
+    c.onchange = () => c.checked ? picked.add(it.u) : picked.delete(it.u);
+    return itemRow(it, c);
+  });
+  if (!rows.length) main.replaceChildren(el("p", { textContent: "記事の右の☆を押すと、ここに保存されます。" }));
+  else main.replaceChildren(bar, ...rows);
+}
+
+/* ---------- 設定 ---------- */
+let selCat = null;
+function renderCats() {
+  $("#catList").replaceChildren(...order.map(o => {
+    const c = el("input", { type: "checkbox", checked: o.show });
+    c.onchange = () => { o.show = c.checked; applyCats(); };
+    const name = el("span", { textContent: o.name, onclick: () => { selCat = o.id; renderCats(); } });
+    return el("li", { className: o.id === selCat ? "sel" : "" }, c, name);
+  }));
+}
+function applyCats() { save("order", order); renderCats(); renderTabs(); show(); }
+function moveCat(d) {
+  const i = order.findIndex(o => o.id === selCat), j = i + d;
+  if (i < 0 || j < 0 || j >= order.length) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  applyCats();
+}
+function openSettings() { renderCats(); $("#sPref").value = pref; $("#log").hidden = true; $("#dSettings").showModal(); }
+function applySize(v) { document.documentElement.style.setProperty("--fs", v + "px"); }
+
+$("#sPref").append(el("option", { value: 0, textContent: "選んでいません" }), ...PREFS.map((p, i) => el("option", { value: i + 1, textContent: p })));
+$("#sPref").onchange = e => { pref = +e.target.value; save("pref", pref); show(); };
+$("#sSize").value = load("size", "17"); applySize($("#sSize").value);
+$("#sSize").onchange = e => { save("size", e.target.value); applySize(e.target.value); };
+$("#cAll").onclick = () => { const all = order.every(o => o.show); order.forEach(o => o.show = !all); applyCats(); };
+$("#cUp").onclick = () => moveCat(-1);
+$("#cDown").onclick = () => moveCat(1);
+$("#cRename").onclick = () => {
+  const o = order.find(x => x.id === selCat);
+  if (!o) return alert("名前を変える分野をタップして選んでください。");
+  const n = prompt("新しい名前", o.name)?.trim();
+  if (n) { o.name = n.slice(0, 12); applyCats(); }
+};
+$("#bReset").onclick = () => {
+  if (!confirm("分野の並び・名前・表示を元に戻しますか？")) return;
+  order = BASE_CATS.map(c => ({ id: c.id, show: true, name: c.name }));
+  selCat = null; applyCats();
+};
+$("#bLog").onclick = () => { const p = $("#log"); p.textContent = load("log", []).slice().reverse().join("\n") || "記録はありません。"; p.hidden = false; };
+$("#bLogClear").onclick = () => { save("log", []); $("#log").hidden = true; };
+$("#bSettings").onclick = openSettings;
+$("#bManual").onclick = () => $("#dManual").showModal();
+$("#bReload").onclick = () => show(true);
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+
+current = order.find(o => o.show)?.id || "saved";
+renderTabs();
+show();

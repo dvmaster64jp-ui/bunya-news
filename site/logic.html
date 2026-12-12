@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ロジック - 分野ニュース v1.0</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="doc">
+<p><a href="./">← ニュースへ戻る</a></p>
+<h1>分野ニュース v1.0　ロジック説明書</h1>
+<h2>構成</h2>
+<p>静的なページ(index.html / app.js / style.css)をGitHub Pagesに置く。サーバーの処理は持たない。</p>
+<h2>見出しの取り方</h2>
+<p>NHK(news.web.nhk のRSS。主要=cat0、社会=cat1、暮らし=cat2、科学・文化=cat3、政治=cat4、経済=cat5、国際=cat6)、IT(ITmedia)、地域(Googleニュースの都道府県名検索・直近7日)、AI(Googleニュースの「生成AI・人工知能・ChatGPT」検索・直近3日)は、ブラウザから直接読めないため、GitHub Actionsが fetch.py を30分ごとに実行して data/*.json を作る。置くのは見出し・配信元・日時・元記事へのリンクだけで、1分野は新しい順に80件まで。取得に失敗した分は1回やり直し、だめなら公開中の前回のファイルを引き継ぐ。旧来の www3.nhk.or.jp のRSSは更新が止まっているので使わない。</p>
+<p>天気は気象庁の予報データをブラウザが直接読む。北海道は石狩・空知・後志、鹿児島は奄美を除く本土、沖縄は本島の予報区を使う。</p>
+<h2>定期実行の停止対策</h2>
+<p>GitHubは、60日間変更が無い公開リポジトリの定期実行を止める。実行のたびに自分のワークフローを有効にし直して防ぐ(長期間の効果は未確認)。</p>
+<h2>携帯の中に残すもの</h2>
+<p>分野の並び・名前・表示、地域、文字の大きさ、保存した記事、動作の記録(分野と件数・失敗の種類だけ、最大200行)。読んだ記事の記録は残さず、読んだ見出しの色も変えない。</p>
+<h2>安全面</h2>
+<p>取り込んだ文字は文字としてだけ表示し、リンクは http / https に限る。検索サービスに載らないよう noindex を付ける。</p>
+<h2>更新履歴</h2>
+<p>v1.0　最初の版。</p>
+</div></body></html>
