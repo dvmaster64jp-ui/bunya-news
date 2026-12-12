@@ -20,16 +20,6 @@ PREFS = ("北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 
          "岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県").split()
 
 
-def google(query, days):
-    return "https://news.google.com/rss/search?" + urllib.parse.urlencode(
-        {"q": f"{query} when:{days}d", "hl": "ja", "gl": "JP", "ceid": "JP:ja"})
-
-
-def google_top(topic=""):
-    path = f"/headlines/section/topic/{topic}" if topic else ""
-    return f"https://news.google.com/rss{path}?hl=ja&gl=JP&ceid=JP:ja"
-
-
 def bing(query):
     return "https://www.bing.com/news/search?" + urllib.parse.urlencode(
         {"q": query, "format": "rss", "setlang": "ja", "mkt": "ja-JP", "cc": "JP"})
@@ -128,14 +118,14 @@ def collect(feed):
 
 def merge(new, old):
     """今回の分に前回までの分を足す。調べ済みの画像は引き継ぎ、古すぎる分は落とす。"""
-    images = {o["u"]: o["i"] for o in old["items"] if o.get("i")} if old else {}
+    images = {o["u"]: o["i"] for o in old["items"] if "i" in o} if old else {}
     limit = (datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)).isoformat()
     out, titles, links = [], set(), set()
     past = [o for o in (old["items"] if old else []) if o.get("d")]
     for it in new + past:
         if it.get("d") and it["d"] < limit:          # 検索の結果には何か月も前の記事が混じる
             continue
-        if it["t"] in titles or it["u"] in links:
+        if it["t"] in titles or it["u"] in links or "news.google.com" in it["u"]:
             continue
         titles.add(it["t"])
         links.add(it["u"])
@@ -147,11 +137,11 @@ def merge(new, old):
 
 
 def add_images(results):
-    """画像が配信の中に無いNHKとITmediaは、記事の og:image を調べる。前回調べた分は引き継ぐ。"""
+    """画像が配信の中に無い記事は、記事の og:image を調べる。前回調べた分は引き継ぐ。"""
     targets = {}
     for items in results.values():
         for it in items:
-            if it["s"] in ("NHK", "ITmedia") and not it.get("i"):
+            if "i" not in it:
                 targets.setdefault(it["u"], []).append(it)
     deadline = time.monotonic() + IMAGE_BUDGET
 
@@ -163,10 +153,9 @@ def add_images(results):
             m = re.search(r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"', html)
         except Exception:
             return
-        if m:
-            image = small_image(m.group(1).replace("&amp;", "&"))
-            for it in targets[url]:
-                it["i"] = image
+        image = small_image(m.group(1).replace("&amp;", "&")) if m else ""
+        for it in targets[url]:
+            it["i"] = image
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(one, list(targets)))
@@ -175,27 +164,33 @@ def add_images(results):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    nhk = "https://news.web.nhk/n-data/conf/na/rss/cat{}.xml"
-    feeds = [(k, [(nhk.format(n), "NHK")]) for k, n in
-             (("main", 0), ("society", 1), ("life", 2), ("science", 3), ("politics", 4), ("economy", 5), ("world", 6))]
-    feeds.append(("it", [("https://rss.itmedia.co.jp/rss/2.0/itmedia_all.xml", "ITmedia")]))
-    feeds.append(("ai", [("https://rss.itmedia.co.jp/rss/2.0/aiplus.xml", "ITmedia"),
-                         (bing("生成AI"), "Bingニュース"), (bing("人工知能"), "Bingニュース"), (bing("ChatGPT"), "Bingニュース")]))
-    feeds += [(f"area{i}", [(bing(p), "Bingニュース"), (google(p, 7), "Googleニュース")]) for i, p in enumerate(PREFS, 1)]
+    nhk = ("https://news.web.nhk/n-data/conf/na/rss/cat{}.xml", "NHK")
+    asahi = "https://www.asahi.com/rss/asahi/{}.rdf"
 
-    more = {                                     # 件数を増やすための追加の配信元
-        "main": [(google_top(), "Googleニュース"), ("https://news.yahoo.co.jp/rss/topics/top-picks.xml", "Yahoo!ニュース"),
-                 (bing("速報"), "Bingニュース")],
-        "society": [(google_top("NATION"), "Googleニュース"), (bing("事件 事故"), "Bingニュース")],
-        "politics": [(google("政治 OR 国会 OR 政府", 3), "Googleニュース"), (bing("政治"), "Bingニュース")],
-        "economy": [(google_top("BUSINESS"), "Googleニュース"), (bing("経済"), "Bingニュース")],
-        "world": [(google_top("WORLD"), "Googleニュース"), (bing("国際"), "Bingニュース")],
-        "it": [(google_top("TECHNOLOGY"), "Googleニュース"), (bing("IT テクノロジー"), "Bingニュース")],
-        "science": [(google_top("SCIENCE"), "Googleニュース"), (bing("科学 研究"), "Bingニュース")],
-        "life": [(google_top("HEALTH"), "Googleニュース"), (bing("暮らし 生活"), "Bingニュース")],
-        "ai": [(google("生成AI OR 人工知能", 3), "Googleニュース")],
-    }
-    feeds = [(name, sources + more.get(name, [])) for name, sources in feeds]
+    def n(k):
+        return (nhk[0].format(k), nhk[1])
+
+    def a(k):
+        return (asahi.format(k), "朝日新聞")
+
+    def b(*words):                     # どの配信元も記事の画像が取れるものを使う
+        return [(bing(w), "Bingニュース") for w in words]
+
+    feeds = [
+        ("main", [n(0), a("newsheadlines"), ("https://mainichi.jp/rss/etc/mainichi-flash.rss", "毎日新聞"), *b("速報")]),
+        ("society", [n(1), a("national"), *b("事件", "事故", "社会")]),
+        ("politics", [n(4), a("politics"), *b("政治", "国会", "政府")]),
+        ("economy", [n(5), a("business"), ("https://toyokeizai.net/list/feed/rss", "東洋経済"), *b("経済", "企業")]),
+        ("world", [n(6), a("international"), ("http://feeds.cnn.co.jp/rss/cnn/cnn.rdf", "CNN"),
+                   ("https://feeds.bbci.co.uk/japanese/rss.xml", "BBC"), *b("国際")]),
+        ("it", [("https://rss.itmedia.co.jp/rss/2.0/itmedia_all.xml", "ITmedia"),
+                ("https://pc.watch.impress.co.jp/data/rss/1.0/pcw/feed.rdf", "PC Watch"),
+                ("https://gigazine.net/news/rss_2.0/", "GIGAZINE"), *b("IT テクノロジー")]),
+        ("ai", [("https://rss.itmedia.co.jp/rss/2.0/aiplus.xml", "ITmedia"), *b("生成AI", "人工知能", "ChatGPT")]),
+        ("science", [n(3), a("science"), a("culture"), ("https://sorae.info/feed", "sorae"), *b("科学 研究")]),
+        ("life", [n(2), *b("暮らし", "健康", "生活")]),
+    ]
+    feeds += [(f"area{i}", b(p, *(f"{p} {w}" for w in ("事件", "事故", "イベント", "観光", "開店", "スポーツ")))) for i, p in enumerate(PREFS, 1)]
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         collected = list(pool.map(collect, feeds))
