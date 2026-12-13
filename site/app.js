@@ -301,3 +301,17 @@ $("#main").addEventListener("touchend", e => {
 current = order.find(o => o.show)?.id || "saved";
 renderTabs();
 show();
+
+/* 携帯に古い画面が残っていたら、新しい版を読み直す(1つの版につき1回) */
+const VER = "1.6";
+async function checkVersion() {
+  try {
+    const v = (await fetchText("version.txt?t=" + Date.now())).trim();
+    if (!/^\d+\.\d+$/.test(v) || v === VER || sessionStorage.getItem("bn.reload") === v) return;
+    sessionStorage.setItem("bn.reload", v);
+    log("新しい版へ読み直す " + v);
+    location.replace("./?v=" + v);
+  } catch (e) { log("版の確認 失敗 " + e.name); }
+}
+checkVersion();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
