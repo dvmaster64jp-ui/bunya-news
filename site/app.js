@@ -98,6 +98,7 @@ function itemRow(it, lead) {
 
 async function show(force) {
   const my = ++token, main = $("#main");
+  stopReading();
   watcher?.disconnect();
   watcher = null;
   if (current === "saved") return showSaved();
@@ -139,10 +140,100 @@ async function show(force) {
     return row;
   };
   main.replaceChildren(head);
+  let row = makeRow;
+  if (cat.id === "english") row = readAloud(main, data.items, makeRow);
   if (!data.items.length) main.append(el("p", { textContent: "記事がありません。" }));
-  else appendMore(main, data.items, makeRow);
+  else appendMore(main, data.items, row);
   if (cat.area) weather(my, pref);
 }
+
+/* ---------- 英語の読み上げ ----------
+   TabBrowserではアプリ(bnTts)に頼む。ほかのブラウザでは画面の読み上げ機能(speechSynthesis)を使う。 */
+let reading = null;                // { titles, offset, rows, button } 読み上げ中だけ入る
+let readRun = 0;
+
+function speechEngine() {
+  if (window.bnTts) return "app";
+  return "speechSynthesis" in window ? "web" : "";
+}
+
+function markRow(i) {
+  document.querySelector(".item.reading")?.classList.remove("reading");
+  if (!reading) return;
+  while (!reading.rows[i]) {       // まだ描いていない所まで来たら、続きを足す
+    const more = $("#main > .wide");
+    if (!more || more.disabled) return;
+    more.click();
+  }
+  reading.rows[i].classList.add("reading");
+  reading.rows[i].scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+function stopReading() {
+  if (!reading) return;
+  readRun++;
+  if (speechEngine() === "app") window.bnTts.postMessage(JSON.stringify({ cmd: "stop" }));
+  else window.speechSynthesis?.cancel();
+  document.querySelector(".item.reading")?.classList.remove("reading");
+  reading = null;
+}
+
+function readingFailed(why) {
+  log("読み上げ 失敗 " + why);
+  stopReading();
+  alert(why === "nolang" ? "携帯の読み上げ機能に英語の音声がありません。携帯の設定「テキスト読み上げ」を確かめてください。" : "読み上げできませんでした。");
+}
+
+/* start 番目から読む。one=true はその1件だけ */
+function startReading(titles, rows, start, one) {
+  stopReading();
+  const list = one ? [titles[start]] : titles.slice(start);
+  const rate = Number(load("rate", "1")) || 1;
+  const my = ++readRun;
+  reading = { rows, offset: start };
+  if (speechEngine() === "app") {
+    window.bnTts.onmessage = e => {
+      if (my !== readRun || !reading) return;
+      if (e.data.startsWith("at:")) markRow(start + Number(e.data.slice(3)));
+      else if (e.data === "end") stopReading();
+      else readingFailed(e.data);
+    };
+    window.bnTts.postMessage(JSON.stringify({ cmd: "speak", items: list, rate }));
+  } else {
+    let i = 0;
+    const next = () => {
+      if (my !== readRun || !reading) return;
+      if (i >= list.length) return stopReading();
+      const u = new SpeechSynthesisUtterance(list[i]);
+      u.lang = "en-US";
+      u.rate = rate;
+      u.onstart = () => { if (my === readRun) markRow(start + i); };
+      u.onend = () => { i++; next(); };
+      u.onerror = e => { if (my === readRun) readingFailed(e.error || "error"); };
+      window.speechSynthesis.speak(u);
+    };
+    next();
+  }
+}
+
+/* 「英語」の画面に操作の釦を置き、各行に🔊を付ける行の作り方を返す */
+function readAloud(main, items, makeRow) {
+  if (!speechEngine()) {
+    main.append(el("p", { className: "meta", textContent: "このブラウザは読み上げに対応していません。TabBrowser v2.2以上か、Chromeで開いてください。" }));
+    return makeRow;
+  }
+  const titles = items.map(it => it.t), rows = [];
+  main.append(el("div", { className: "row" },
+    el("button", { textContent: "▶ 上から読む", onclick: () => startReading(titles, rows, 0, false) }),
+    el("button", { textContent: "■ 停止", onclick: stopReading })));
+  return it => {
+    const row = makeRow(it), i = items.indexOf(it);
+    row.append(el("button", { className: "speak", textContent: "🔊", ariaLabel: "読み上げ", onclick: () => startReading(titles, rows, i, true) }));
+    rows[i] = row;
+    return row;
+  };
+}
+window.addEventListener("pagehide", stopReading);
 
 /* 下の端が近づくたびに次の30件を足す */
 const PAGE = 30;
@@ -247,6 +338,8 @@ function applySize(v) { document.documentElement.style.setProperty("--fs", v + "
 
 $("#sPref").append(el("option", { value: 0, textContent: "選んでいません" }), ...PREFS.map((p, i) => el("option", { value: i + 1, textContent: p })));
 $("#sPref").onchange = e => { pref = +e.target.value; save("pref", pref); show(); };
+$("#sRate").value = load("rate", "1");
+$("#sRate").onchange = e => { save("rate", e.target.value); stopReading(); };
 $("#sTheme").value = load("theme", "auto");
 $("#sTheme").onchange = e => { save("theme", e.target.value); applyTheme(); };
 $("#sThumb").value = thumbs ? "1" : "0";
@@ -303,7 +396,7 @@ renderTabs();
 show();
 
 /* 携帯に古い画面が残っていたら、新しい版を読み直す(1つの版につき1回) */
-const VER = "1.6";
+const VER = "1.7";
 async function checkVersion() {
   try {
     const v = (await fetchText("version.txt?t=" + Date.now())).trim();

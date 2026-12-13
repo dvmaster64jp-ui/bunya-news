@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ロジック - 分野ニュース v1.6</title><link rel="stylesheet" href="style.css?v=1.6"><script src="theme.js?v=1.6"></script></head>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ロジック - 分野ニュース v1.7</title><link rel="stylesheet" href="style.css?v=1.7"><script src="theme.js?v=1.7"></script></head>
 <body><div class="doc">
 <p><a href="./">← ニュースへ戻る</a></p>
-<h1>分野ニュース v1.6　ロジック説明書</h1>
+<h1>分野ニュース v1.7　ロジック説明書</h1>
 <h2>構成</h2>
 <p>静的なページ(index.html / app.js / style.css)をGitHub Pagesに置く。サーバーの処理は持たない。</p>
 <h2>見出しの取り方</h2>
@@ -22,6 +22,8 @@
 <p>公開中の前回分と合わせ、題名か場所が同じものを除き、7日以内・新しい順に300件まで残す。画面は30件ずつ描き、下の端が600px以内に近づくと次を足す。取得に失敗した配信元は1回やり直す。分野の配信元がすべて失敗した時は、前回のファイルを引き継ぐ。</p>
 <p>天気は気象庁の予報データをブラウザが直接読む。北海道は石狩・空知・後志、鹿児島は奄美を除く本土、沖縄は本島の予報区を使う。</p>
 <p>後の版で増えた分野は、携帯に残っている並びの中で、本来の隣の分野の後ろに入れる。</p>
+<h2>英語の読み上げ</h2>
+<p>声は携帯の読み上げ機能で、外へ文章を送る処理は足していない。TabBrowserの中(WebView)には speechSynthesis が無いため、アプリの受け口 bnTts に見出しの一覧を渡し、アプリが順に読んで「何件目か(at:n)・終わり(end)・失敗」を返す。受け口はこのサイトのページにだけ付く。ほかのブラウザでは speechSynthesis で1件ずつ読む。</p>
 <h2>版の確認</h2>
 <p>GitHub Pagesはページを10分間は端末に覚えさせる。開いた時と画面に戻った時に version.txt を端末の控えを使わずに読み、画面の版と違えば ./?v=版 へ読み直す(1つの版につき1回)。版を上げる時は version.txt と app.js の VER もそろえる。</p>
 <h2>記事の画像</h2>
@@ -37,6 +39,7 @@
 <h2>安全面</h2>
 <p>取り込んだ文字は文字としてだけ表示し、リンクは http / https に限る。検索サービスに載らないよう noindex を付ける。</p>
 <h2>更新履歴</h2>
+<p>v1.7　英語の見出しの読み上げ。</p>
 <p>v1.6　版の確認と読み直し。</p>
 <p>v1.5　英語のニュースの分野を追加。</p>
 <p>v1.4　配信元を画像の取れるものに入れ替えた。</p>
