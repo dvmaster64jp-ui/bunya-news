@@ -175,6 +175,7 @@ function stopReading() {
   if (speechEngine() === "app") window.bnTts.postMessage(JSON.stringify({ cmd: "stop" }));
   else window.speechSynthesis?.cancel();
   document.querySelector(".item.reading")?.classList.remove("reading");
+  $("#bStop").hidden = true;
   reading = null;
 }
 
@@ -191,6 +192,7 @@ function startReading(titles, rows, start, one) {
   const rate = Number(load("rate", "1")) || 1;
   const my = ++readRun;
   reading = { rows, offset: start };
+  $("#bStop").hidden = false;
   if (speechEngine() === "app") {
     window.bnTts.onmessage = e => {
       if (my !== readRun || !reading) return;
@@ -234,6 +236,7 @@ function readAloud(main, items, makeRow) {
   };
 }
 window.addEventListener("pagehide", stopReading);
+$("#bStop").onclick = stopReading;
 
 /* 下の端が近づくたびに次の30件を足す */
 const PAGE = 30;
@@ -396,7 +399,7 @@ renderTabs();
 show();
 
 /* 携帯に古い画面が残っていたら、新しい版を読み直す(1つの版につき1回) */
-const VER = "1.7";
+const VER = "1.8";
 async function checkVersion() {
   try {
     const v = (await fetchText("version.txt?t=" + Date.now())).trim();
