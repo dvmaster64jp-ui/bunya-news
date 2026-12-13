@@ -5,6 +5,7 @@ const BASE_CATS = [
   { id: "politics", name: "政治", data: "politics" },
   { id: "economy", name: "経済", data: "economy" },
   { id: "world", name: "国際", data: "world" },
+  { id: "english", name: "英語", data: "english" },
   { id: "it", name: "IT", data: "it" },
   { id: "ai", name: "AI", data: "ai" },
   { id: "science", name: "科学・文化", data: "science" },
@@ -30,7 +31,12 @@ function log(msg) {
 }
 
 let order = load("order", BASE_CATS.map(c => ({ id: c.id, show: true, name: c.name })));
-for (const c of BASE_CATS) if (!order.some(o => o.id === c.id)) order.push({ id: c.id, show: true, name: c.name });
+/* 後から増えた分野は、末尾ではなく本来の隣の後ろへ入れる */
+for (const [n, c] of BASE_CATS.entries()) {
+  if (order.some(o => o.id === c.id)) continue;
+  const prev = order.findIndex(o => o.id === BASE_CATS[n - 1]?.id);
+  order.splice(prev < 0 ? order.length : prev + 1, 0, { id: c.id, show: true, name: c.name });
+}
 order = order.filter(o => BASE_CATS.some(c => c.id === o.id));
 let saved = load("saved", []);
 let pref = load("pref", 0);
