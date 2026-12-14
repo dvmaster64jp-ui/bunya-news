@@ -99,6 +99,7 @@ function itemRow(it, lead) {
 async function show(force) {
   const my = ++token, main = $("#main");
   stopReading();
+  remember({ tab: current });
   watcher?.disconnect();
   watcher = null;
   if (current === "saved") return showSaved();
@@ -394,12 +395,34 @@ $("#main").addEventListener("touchend", e => {
   if (quick && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) stepTab(dx < 0 ? 1 : -1);
 }, { passive: true });
 
-current = order.find(o => o.show)?.id || "saved";
+/* ---------- 記事から戻ったとき ----------
+   記事は同じ画面で開くことがあり、戻るとこのページは読み直される。開いていた分野と位置は、履歴の項目に持たせる
+   (新しく開いたときは何も持っていないので、左端の分野から始まる)。 */
+function remember(st) { try { history.replaceState(st, ""); } catch { /* 覚えられなくても表示は続ける */ } }
+function keepPlace(link) {
+  const st = { tab: current, n: document.querySelectorAll("#main .item").length, y: window.scrollY };
+  if (link) { st.u = link.href; st.top = link.getBoundingClientRect().top; }
+  remember(st);
+}
+function goBackTo(st) {
+  const count = () => document.querySelectorAll("#main .item").length;
+  for (let more; count() && count() < (st.n || 0) && (more = $("#main > .wide")) && !more.disabled;) more.click();
+  const a = st.u && [...document.querySelectorAll("#main .item a")].find(x => x.href === st.u);
+  if (a) window.scrollBy(0, a.getBoundingClientRect().top - st.top);   // 見出しが増えていても、読んだ記事を同じ高さへ
+  else window.scrollTo(0, st.y || 0);
+}
+let scrollWait = 0;
+window.addEventListener("scroll", () => { clearTimeout(scrollWait); scrollWait = setTimeout(keepPlace, 300); }, { passive: true });
+$("#main").addEventListener("click", e => { clearTimeout(scrollWait); keepPlace(e.target.closest(".item a")); }, true);
+
+history.scrollRestoration = "manual";
+const back = history.state;
+current = back?.tab || order.find(o => o.show)?.id || "saved";
 renderTabs();
-show();
+show().then(() => { if (back?.n) goBackTo(back); });
 
 /* 携帯に古い画面が残っていたら、新しい版を読み直す(1つの版につき1回) */
-const VER = "1.8";
+const VER = "1.9";
 async function checkVersion() {
   try {
     const v = (await fetchText("version.txt?t=" + Date.now())).trim();

@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ロジック - 分野ニュース v1.8</title><link rel="stylesheet" href="style.css?v=1.8"><script src="theme.js?v=1.8"></script></head>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ロジック - 分野ニュース v1.9</title><link rel="stylesheet" href="style.css?v=1.9"><script src="theme.js?v=1.9"></script></head>
 <body><div class="doc">
 <p><a href="./">← ニュースへ戻る</a></p>
-<h1>分野ニュース v1.8　ロジック説明書</h1>
+<h1>分野ニュース v1.9　ロジック説明書</h1>
 <h2>構成</h2>
 <p>静的なページ(index.html / app.js / style.css)をGitHub Pagesに置く。サーバーの処理は持たない。</p>
 <h2>見出しの取り方</h2>
@@ -38,7 +38,10 @@
 <p>分野の並び・名前・表示、地域、文字の大きさ、保存した記事、動作の記録(分野と件数・失敗の種類だけ、最大200行)。読んだ記事の記録は残さず、読んだ見出しの色も変えない。</p>
 <h2>安全面</h2>
 <p>取り込んだ文字は文字としてだけ表示し、リンクは http / https に限る。検索サービスに載らないよう noindex を付ける。</p>
+<h2>戻ったときの位置</h2>
+<p>記事は同じ画面で開くことがあり、戻るとページは読み直される。分野・描いた件数・開いた記事とその画面上の高さを history.replaceState で履歴の項目に持たせ、読み直したときに同じ件数まで描いて、その記事を同じ高さへ合わせる。新しく開いたときは何も持たないので左端の分野から始まる。</p>
 <h2>更新履歴</h2>
+<p>v1.9　戻ったときに分野と位置を復元する。</p>
 <p>v1.8　読み上げ中は、流れても届くよう停止ボタンを画面の下に固定する。</p>
 <p>v1.7　英語の見出しの読み上げ。</p>
 <p>v1.6　版の確認と読み直し。</p>
